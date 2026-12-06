@@ -6,4 +6,4 @@ CasaOS is currently under active development. Support is limited before CasaOS r
 
 ## Reporting a Vulnerability
 
-If you see any vulnerabiility, email us at wiki@casaos.io
+If you see any vulnerability, email us at wiki@casaos.io
