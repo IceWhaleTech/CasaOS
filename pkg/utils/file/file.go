@@ -340,7 +340,7 @@ func WriteToFullPath(data []byte, fullPath string, perm fs.FileMode) error {
 }
 
 // 最终拼接
-func SpliceFiles(dir, path string, length int, startPoint int) error {
+func SpliceFiles(dir, path string, length, startPoint int) error {
 	fullPath := path
 
 	if err := IsNotExistCreateFile(fullPath); err != nil {
