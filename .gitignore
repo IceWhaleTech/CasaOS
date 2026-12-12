@@ -37,7 +37,11 @@ github.com
 .all-contributorsrc
 dist
 CasaOS
-/codegen
 
 # System Files
 .DS_Store
+/codegen/*
+!/codegen/casaos_api.go
+!/codegen/message_bus/
+/codegen/message_bus/*
+!/codegen/message_bus/api.go
