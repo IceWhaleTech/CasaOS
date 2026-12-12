@@ -11,7 +11,7 @@
 package config
 
 import (
-	"fmt"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -50,21 +50,8 @@ func InitSetup(config string, sample string) {
 		ConfigFilePath = config
 	}
 
-	// create default config file if not exist
-	if _, err := os.Stat(ConfigFilePath); os.IsNotExist(err) {
-		fmt.Println("config file not exist, create it")
-		// create config file
-		file, err := os.Create(ConfigFilePath)
-		if err != nil {
-			panic(err)
-		}
-		defer file.Close()
-
-		// write default config
-		_, err = file.WriteString(sample)
-		if err != nil {
-			panic(err)
-		}
+	if err := createDefaultConfig(ConfigFilePath, sample); err != nil {
+		panic(err)
 	}
 
 	var err error
@@ -80,6 +67,34 @@ func InitSetup(config string, sample string) {
 	mapTo("system", SystemConfigInfo)
 	mapTo("file", FileSettingInfo)
 	mapTo("common", CommonInfo)
+}
+
+// createDefaultConfig publishes a complete file without replacing an existing
+// configuration, including when multiple processes initialize concurrently.
+func createDefaultConfig(path, sample string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+
+	f, err := os.CreateTemp(filepath.Dir(path), ".casaos-config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.WriteString(sample); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// Link publishes the completed file atomically and never overwrites a file.
+	if err := os.Link(f.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
 }
 
 // 映射
