@@ -12,7 +12,6 @@ import (
 	"mime/multipart"
 	"os"
 	"path"
-	path2 "path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -205,54 +204,19 @@ func ReadFullFile(path string) []byte {
 
 // File copies a single file from src to dst
 func CopyFile(src, dst, style string) error {
-	var err error
-	var srcfd *os.File
-	var dstfd *os.File
-	var srcinfo os.FileInfo
-
 	lastPath := src[strings.LastIndex(src, "/")+1:]
-
 	if !strings.HasSuffix(dst, "/") {
 		dst += "/"
 	}
-	dst += lastPath
-	if Exists(dst) {
-		if style == "skip" {
-			return nil
-		} else {
-			os.Remove(dst)
-		}
-	}
-
-	if srcfd, err = os.Open(src); err != nil {
-		return err
-	}
-	defer srcfd.Close()
-
-	if dstfd, err = os.Create(dst); err != nil {
-		return err
-	}
-	defer dstfd.Close()
-
-	if _, err = io.Copy(dstfd, srcfd); err != nil {
-		return err
-	}
-	if srcinfo, err = os.Stat(src); err != nil {
-		return err
-	}
-	return os.Chmod(dst, srcinfo.Mode())
+	return copyFileContents(src, dst+lastPath, style)
 }
 
-/**
- * @description:
- * @param {*} src
- * @param {*} dst
- * @param {string} style
- * @return {*}
- * @method:
- * @router:
- */
+// CopySingleFile copies src to the exact destination path.
 func CopySingleFile(src, dst, style string) error {
+	return copyFileContents(src, dst, style)
+}
+
+func copyFileContents(src, dst, style string) error {
 	var err error
 	var srcfd *os.File
 	var dstfd *os.File
@@ -287,11 +251,11 @@ func CopySingleFile(src, dst, style string) error {
 
 // Check for duplicate file names
 func GetNoDuplicateFileName(fullPath string) string {
-	path, fileName := filepath.Split(fullPath)
-	fileSuffix := path2.Ext(fileName)
+	dirPath, fileName := filepath.Split(fullPath)
+	fileSuffix := path.Ext(fileName)
 	filenameOnly := strings.TrimSuffix(fileName, fileSuffix)
 	for i := 0; Exists(fullPath); i++ {
-		fullPath = path2.Join(path, filenameOnly+"("+strconv.Itoa(i+1)+")"+fileSuffix)
+		fullPath = path.Join(dirPath, filenameOnly+"("+strconv.Itoa(i+1)+")"+fileSuffix)
 	}
 	return fullPath
 }
@@ -376,7 +340,7 @@ func WriteToFullPath(data []byte, fullPath string, perm fs.FileMode) error {
 }
 
 // 最终拼接
-func SpliceFiles(dir, path string, length int, startPoint int) error {
+func SpliceFiles(dir, path string, length, startPoint int) error {
 	fullPath := path
 
 	if err := IsNotExistCreateFile(fullPath); err != nil {
