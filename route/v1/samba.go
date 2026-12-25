@@ -85,10 +85,10 @@ func PostSambaSharesCreate(ctx echo.Context) error {
 		if len(service.MyService.Shares().GetSharesByPath(v.Path)) > 0 {
 			return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.SHARE_ALREADY_EXISTS, Message: common_err.GetMsg(common_err.SHARE_ALREADY_EXISTS)})
 		}
-		if len(service.MyService.Shares().GetSharesByName(filepath.Base(v.Path))) > 0 || names[filepath.Base(v.Path)] {
+		if len(service.MyService.Shares().GetSharesByName(filepath.Base(v.Path))) > 0 || names[strings.ToLower(filepath.Base(v.Path))] {
 			return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.SHARE_NAME_ALREADY_EXISTS, Message: common_err.GetMsg(common_err.SHARE_NAME_ALREADY_EXISTS)})
 		}
-		names[filepath.Base(v.Path)] = true
+		names[strings.ToLower(filepath.Base(v.Path))] = true
 		if !isAnonymous(v) && !service.MyService.Shares().HasSharePassword() {
 			return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.PWD_IS_EMPTY, Message: common_err.GetMsg(common_err.PWD_IS_EMPTY)})
 		}

@@ -54,8 +54,9 @@ func (s *sharesStruct) DeleteShareByPath(path string) {
 	s.UpdateConfigFile()
 }
 
+// GetSharesByName ignores case, as samba does.
 func (s *sharesStruct) GetSharesByName(name string) (shares []model2.SharesDBModel) {
-	s.db.Select("anonymous,path,id").Where("name = ?", name).Find(&shares)
+	s.db.Select("anonymous,path,id").Where("name = ? COLLATE NOCASE", name).Find(&shares)
 
 	return
 }
