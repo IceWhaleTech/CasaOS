@@ -651,7 +651,7 @@ func PostOperateFileOrDir(ctx echo.Context) error {
 		list.Item[i].Size = size
 		total += size
 		if list.Type == "move" {
-			mounted := service.HasMount(list.Item[i].From)
+			mounted := service.IsMounted(list.Item[i].From) || service.HasMount(list.Item[i].From)
 			if mounted {
 				return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.MOUNTED_DIRECTIORIES, Message: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES), Data: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES)})
 			}
@@ -684,7 +684,7 @@ func DeleteFile(ctx echo.Context) error {
 
 	//	paths := strings.Split(path, ",")
 	for _, v := range paths {
-		mounted := service.HasMount(v)
+		mounted := service.IsMounted(v) || service.HasMount(v)
 		if mounted {
 			return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.MOUNTED_DIRECTIORIES, Message: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES), Data: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES)})
 		}
