@@ -15,3 +15,14 @@ type Shares struct {
 	Anonymous bool   `json:"anonymous"`
 	Path      string `json:"path"`
 }
+
+// ShareRequest is what clients send to create or update a share. Anonymous is a
+// pointer to tell an explicit false from a client that does not send the field.
+type ShareRequest struct {
+	Anonymous *bool  `json:"anonymous"`
+	Path      string `json:"path"`
+}
+
+type SharePassword struct {
+	Password string `json:"password"`
+}

@@ -56,6 +56,8 @@ const (
 	//share
 	SHARE_ALREADY_EXISTS      = 70001
 	SHARE_NAME_ALREADY_EXISTS = 70002
+	SHARE_INSIDE_OPEN_SHARE   = 70003
+	SHARE_HAS_PROTECTED_SHARE = 70004
 )
 
 var MsgFlags = map[int]string{
@@ -104,6 +106,8 @@ var MsgFlags = map[int]string{
 	//share
 	SHARE_ALREADY_EXISTS:      "Share already exists",
 	SHARE_NAME_ALREADY_EXISTS: "Share name already exists",
+	SHARE_INSIDE_OPEN_SHARE:   "This folder is inside a folder that is shared without a password",
+	SHARE_HAS_PROTECTED_SHARE: "This folder contains a shared folder that requires a password",
 	//
 	SOURCE_DES_SAME:     "Source and destination cannot be the same.",
 	FILE_DOES_NOT_EXIST: "File does not exist",
