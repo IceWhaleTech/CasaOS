@@ -98,8 +98,8 @@ func (s *sharesStruct) applyConfig() error {
 	}
 	// systemd refuses to start a service more than 5 times in 10 seconds, which
 	// left samba stopped after sharing several folders. This resets that count.
-	_ = exec.Command("systemctl", "reset-failed", "smbd").Run()
-	if output, err := exec.Command("systemctl", "restart", "smbd").CombinedOutput(); err != nil {
+	_ = exec.Command("/bin/systemctl", "reset-failed", "smbd").Run()
+	if output, err := exec.Command("/bin/systemctl", "restart", "smbd").CombinedOutput(); err != nil {
 		return fmt.Errorf("restart smbd: %w: %s", err, output)
 	}
 	return nil
@@ -193,12 +193,12 @@ func (s *sharesStruct) SetSharePassword(password string) error {
 		if !errors.As(err, &unknown) {
 			return err
 		}
-		output, err := exec.Command("useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", ShareUsername).CombinedOutput()
+		output, err := exec.Command("/usr/sbin/useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", ShareUsername).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("create user %s: %w: %s", ShareUsername, err, output)
 		}
 	}
-	cmd := exec.Command("smbpasswd", "-s", "-a", ShareUsername)
+	cmd := exec.Command("/usr/bin/smbpasswd", "-s", "-a", ShareUsername)
 	cmd.Stdin = strings.NewReader(password + "\n" + password + "\n")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("set samba password: %w: %s", err, output)
@@ -208,7 +208,7 @@ func (s *sharesStruct) SetSharePassword(password string) error {
 
 // HasSharePassword tells whether ShareUsername can already sign in to samba.
 func (s *sharesStruct) HasSharePassword() bool {
-	return exec.Command("pdbedit", "-u", ShareUsername).Run() == nil
+	return exec.Command("/usr/bin/pdbedit", "-u", ShareUsername).Run() == nil
 }
 
 func (s *sharesStruct) InitSambaConfig() {
