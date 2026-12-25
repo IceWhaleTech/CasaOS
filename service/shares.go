@@ -95,6 +95,9 @@ func (s *sharesStruct) applyConfig() error {
 	if err := file.WriteToPath([]byte(sharesConfig(shares)), "/etc/samba", "smb.casa.conf"); err != nil {
 		return err
 	}
+	// systemd refuses to start a service more than 5 times in 10 seconds, which
+	// left samba stopped after sharing several folders. This resets that count.
+	_ = exec.Command("systemctl", "reset-failed", "smbd").Run()
 	if output, err := exec.Command("systemctl", "restart", "smbd").CombinedOutput(); err != nil {
 		return fmt.Errorf("restart smbd: %w: %s", err, output)
 	}
