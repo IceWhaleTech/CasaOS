@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
@@ -323,24 +322,11 @@ func DirPath(ctx echo.Context) error {
 		}
 	}
 	// Hide the files or folders in operation
-	fileQueue := make(map[string]string)
-	if len(service.OpStrArr) > 0 {
-		for _, v := range service.OpStrArr {
-			v, ok := service.FileQueue.Load(v)
-			if !ok {
-				continue
-			}
-			vt := v.(model.FileOperate)
-			for _, i := range vt.Item {
-				lastPath := i.From[strings.LastIndex(i.From, "/")+1:]
-				fileQueue[vt.To+"/"+lastPath] = i.From
-			}
-		}
-	}
+	fileQueue := service.FileOperationTargets()
 
 	pathList := []ObjResp{}
 	for i := (req.Index - 1) * req.Size; i < forEnd; i++ {
-		if info[i].Name == ".temp" && info[i].IsDir {
+		if info[i].IsDir && (info[i].Name == ".temp" || strings.HasPrefix(info[i].Name, ".casaos-move-")) {
 			continue
 		}
 		if _, ok := fileQueue[info[i].Path]; !ok {
@@ -648,12 +634,15 @@ func PostOperateFileOrDir(ctx echo.Context) error {
 	if len(list.Item) == 0 {
 		return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
 	}
-	if list.To == list.Item[0].From[:strings.LastIndex(list.Item[0].From, "/")] {
+	if filepath.Clean(list.To) == filepath.Dir(list.Item[0].From) {
 		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SOURCE_DES_SAME, Message: common_err.GetMsg(common_err.SOURCE_DES_SAME)})
 	}
 
 	var total int64 = 0
 	for i := 0; i < len(list.Item); i++ {
+		if info, err := os.Stat(list.Item[i].From); err == nil && info.IsDir() && file.Contains(list.Item[i].From, list.To) {
+			return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.SOURCE_DES_SAME, Message: common_err.GetMsg(common_err.SOURCE_DES_SAME)})
+		}
 
 		size, err := file.GetFileOrDirSize(list.Item[i].From)
 		if err != nil {
@@ -662,7 +651,7 @@ func PostOperateFileOrDir(ctx echo.Context) error {
 		list.Item[i].Size = size
 		total += size
 		if list.Type == "move" {
-			mounted := service.IsMounted(list.Item[i].From)
+			mounted := service.HasMount(list.Item[i].From)
 			if mounted {
 				return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.MOUNTED_DIRECTIORIES, Message: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES), Data: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES)})
 			}
@@ -672,16 +661,7 @@ func PostOperateFileOrDir(ctx echo.Context) error {
 	list.TotalSize = total
 	list.ProcessedSize = 0
 
-	uid := uuid.NewString()
-	service.FileQueue.Store(uid, list)
-	service.OpStrArr = append(service.OpStrArr, uid)
-	if len(service.OpStrArr) == 1 {
-		go service.ExecOpFile()
-		go service.CheckFileStatus()
-
-		go service.MyService.Notify().SendFileOperateNotify(false)
-
-	}
+	service.AddFileOperation(list)
 
 	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
 }
@@ -704,7 +684,7 @@ func DeleteFile(ctx echo.Context) error {
 
 	//	paths := strings.Split(path, ",")
 	for _, v := range paths {
-		mounted := service.IsMounted(v)
+		mounted := service.HasMount(v)
 		if mounted {
 			return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.MOUNTED_DIRECTIORIES, Message: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES), Data: common_err.GetMsg(common_err.MOUNTED_DIRECTIORIES)})
 		}
@@ -792,21 +772,7 @@ func GetFileImage(ctx echo.Context) error {
 
 func DeleteOperateFileOrDir(ctx echo.Context) error {
 	id := ctx.Param("id")
-	if id == "0" {
-		service.FileQueue = sync.Map{}
-		service.OpStrArr = []string{}
-	} else {
-
-		service.FileQueue.Delete(id)
-		tempList := []string{}
-		for _, v := range service.OpStrArr {
-			if v != id {
-				tempList = append(tempList, v)
-			}
-		}
-		service.OpStrArr = tempList
-
-	}
+	service.CancelFileOperation(id)
 
 	go service.MyService.Notify().SendFileOperateNotify(true)
 	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
