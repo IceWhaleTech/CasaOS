@@ -76,28 +76,26 @@ func InitNetworkMount() {
 		connection := service.MyService.Connections().GetConnectionByID(fmt.Sprint(v.ID))
 		directories, err := samba.GetSambaSharesList(connection.Host, connection.Port, connection.Username, connection.Password)
 		if err != nil {
-			service.MyService.Connections().DeleteConnection(fmt.Sprint(connection.ID))
-			logger.Error("mount samba err", zap.Any("err", err), zap.Any("info", connection))
+			// The server may only be starting or offline: keep the connection.
+			logger.Error("failed to list network shares", zap.Error(err), zap.String("host", connection.Host))
 			continue
 		}
 		baseHostPath := "/mnt/" + connection.Host
 
-		mountPointList, err := service.MyService.System().GetDirPath(baseHostPath)
-		if err != nil {
-			logger.Error("get mount point err", zap.Any("err", err))
-			continue
+		if err := service.ReleaseMountPoints(baseHostPath, service.MyService.Connections().UnmountSmaba); err != nil {
+			logger.Error("failed to release network mount points", zap.Error(err), zap.String("path", baseHostPath))
 		}
-		for _, v := range mountPointList {
-			service.MyService.Connections().UnmountSmaba(v.Path)
-		}
-
-		os.RemoveAll(baseHostPath)
 
 		file.IsNotExistMkDir(baseHostPath)
 		for _, v := range directories {
 			mountPoint := baseHostPath + "/" + v
+			if service.IsMounted(mountPoint) {
+				continue // still in use, the share is available there
+			}
 			file.IsNotExistMkDir(mountPoint)
-			service.MyService.Connections().MountSmaba(connection.Username, connection.Host, v, connection.Port, mountPoint, connection.Password)
+			if err := service.MyService.Connections().MountSmaba(connection.Username, connection.Host, v, connection.Port, mountPoint, connection.Password); err != nil {
+				logger.Error("failed to mount network share", zap.Error(err), zap.String("path", mountPoint))
+			}
 		}
 		connection.Directories = strings.Join(directories, ",")
 		service.MyService.Connections().UpdateConnection(&connection)
