@@ -11,11 +11,15 @@
 package service
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/IceWhaleTech/CasaOS/service/model"
 	model2 "github.com/IceWhaleTech/CasaOS/service/model"
 	"github.com/moby/sys/mount"
+	"github.com/moby/sys/mountinfo"
 	"golang.org/x/sys/unix"
 	"gorm.io/gorm"
 )
@@ -77,6 +81,46 @@ func (s *connectionsStruct) MountSmaba(username, host, directory, port, mountPoi
 
 func (s *connectionsStruct) UnmountSmaba(mountPoint string) error {
 	return mount.Unmount(mountPoint)
+}
+
+// ReleaseMountPoints unmounts what is mounted directly below base and removes the
+// folders that are left empty. It never deletes files: a share can still be
+// mounted there, for example when it was mounted twice, and deleting its folder
+// would delete the files on the remote server.
+func ReleaseMountPoints(base string, unmount func(mountPoint string) error) error {
+	entries, err := os.ReadDir(base)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(base, entry.Name())
+		if err := unmountAll(path, unmount); err != nil {
+			errs = append(errs, fmt.Errorf("unmount %s: %w", path, err))
+			continue
+		}
+		_ = os.Remove(path) // fails if there are files in it
+	}
+	_ = os.Remove(base)
+	return errors.Join(errs...)
+}
+
+// unmountAll also unmounts what is mounted below the topmost mount.
+func unmountAll(path string, unmount func(mountPoint string) error) error {
+	for {
+		if err := unmount(path); err != nil {
+			return err
+		}
+		if mounted, err := mountinfo.Mounted(path); err != nil || !mounted {
+			return err
+		}
+	}
 }
 
 func NewConnectionsService(db *gorm.DB) ConnectionsService {

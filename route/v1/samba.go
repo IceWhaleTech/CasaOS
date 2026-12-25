@@ -12,7 +12,6 @@ package v1
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -168,6 +167,10 @@ func PostSambaConnectionsCreate(ctx echo.Context) error {
 	baseHostPath := "/mnt/" + connection.Host
 	connectionDBModel.MountPoint = baseHostPath
 	connection.MountPoint = baseHostPath
+	// Something may be left there from an earlier connection to this server.
+	if err := service.ReleaseMountPoints(baseHostPath, service.MyService.Connections().UnmountSmaba); err != nil {
+		logger.Error("failed to release network mount points", zap.Error(err), zap.String("path", baseHostPath))
+	}
 	file.IsNotExistMkDir(baseHostPath)
 	for _, v := range directories {
 		mountPoint := baseHostPath + "/" + v
@@ -188,12 +191,17 @@ func DeleteSambaConnections(ctx echo.Context) error {
 		return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.Record_NOT_EXIST, Message: common_err.GetMsg(common_err.Record_NOT_EXIST)})
 	}
 	mountPointList, err := samba.GetSambaSharesList(connection.Host, connection.Port, connection.Username, connection.Password)
-	// mountPointList, err := service.MyService.System().GetDirPath(connection.MountPoint)
 	if err != nil {
-		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SERVICE_ERROR, Message: common_err.GetMsg(common_err.SERVICE_ERROR), Data: err.Error()})
+		// The server is offline or rejects the password: use the known shares,
+		// otherwise the connection could never be deleted.
+		logger.Error("failed to list network shares", zap.Error(err), zap.String("host", connection.Host))
+		mountPointList = strings.Split(connection.Directories, ",")
 	}
 	baseHostPath := "/mnt/" + connection.Host
 	for _, v := range mountPointList {
+		if v == "" {
+			continue
+		}
 		if service.IsMounted(baseHostPath + "/" + v) {
 			err := service.MyService.Connections().UnmountSmaba(baseHostPath + "/" + v)
 			if err != nil {
@@ -202,9 +210,8 @@ func DeleteSambaConnections(ctx echo.Context) error {
 			}
 		}
 	}
-	dir, _ := ioutil.ReadDir(connection.MountPoint)
-	if len(dir) == 0 {
-		os.RemoveAll(connection.MountPoint)
+	if err := service.ReleaseMountPoints(connection.MountPoint, service.MyService.Connections().UnmountSmaba); err != nil {
+		logger.Error("failed to release network mount points", zap.Error(err), zap.String("path", connection.MountPoint))
 	}
 	service.MyService.Connections().DeleteConnection(id)
 	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: id})
