@@ -208,8 +208,8 @@ func DeleteSambaConnections(ctx echo.Context) error {
 		logger.Error("failed to list network shares", zap.Error(err), zap.String("host", connection.Host))
 		service.MyService.Connections().DeleteConnection(id)
 
-		// Each share of an offline server takes about 10 seconds to unmount,
-		// longer in total than the browser waits.
+		// Looking at a share of an offline server can take 10 seconds, so all take
+		// longer than the browser waits.
 		releaseLock.Lock()
 		go func() {
 			defer releaseLock.Unlock()
