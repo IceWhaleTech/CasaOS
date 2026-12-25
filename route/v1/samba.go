@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/systemctl"
@@ -168,9 +169,9 @@ func PostSambaConnectionsCreate(ctx echo.Context) error {
 	connectionDBModel.MountPoint = baseHostPath
 	connection.MountPoint = baseHostPath
 	// Something may be left there from an earlier connection to this server.
-	if err := service.ReleaseMountPoints(baseHostPath, service.MyService.Connections().UnmountSmaba); err != nil {
-		logger.Error("failed to release network mount points", zap.Error(err), zap.String("path", baseHostPath))
-	}
+	releaseLock.Lock()
+	defer releaseLock.Unlock()
+	releaseMountPoints(baseHostPath)
 	file.IsNotExistMkDir(baseHostPath)
 	for _, v := range directories {
 		mountPoint := baseHostPath + "/" + v
@@ -184,6 +185,16 @@ func PostSambaConnectionsCreate(ctx echo.Context) error {
 	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: connection})
 }
 
+// releaseLock keeps a new connection from being unmounted by the cleanup of a
+// deleted connection to the same server.
+var releaseLock sync.Mutex
+
+func releaseMountPoints(baseHostPath string) {
+	if err := service.ReleaseMountPoints(baseHostPath, service.MyService.Connections().UnmountSmaba); err != nil {
+		logger.Error("failed to release network mount points", zap.Error(err), zap.String("path", baseHostPath))
+	}
+}
+
 func DeleteSambaConnections(ctx echo.Context) error {
 	id := ctx.Param("id")
 	connection := service.MyService.Connections().GetConnectionByID(id)
@@ -192,10 +203,19 @@ func DeleteSambaConnections(ctx echo.Context) error {
 	}
 	mountPointList, err := samba.GetSambaSharesList(connection.Host, connection.Port, connection.Username, connection.Password)
 	if err != nil {
-		// The server is offline or rejects the password: use the known shares,
-		// otherwise the connection could never be deleted.
+		// The server is offline or rejects the password. The connection must
+		// still be deletable.
 		logger.Error("failed to list network shares", zap.Error(err), zap.String("host", connection.Host))
-		mountPointList = strings.Split(connection.Directories, ",")
+		service.MyService.Connections().DeleteConnection(id)
+
+		// Each share of an offline server takes about 10 seconds to unmount,
+		// longer in total than the browser waits.
+		releaseLock.Lock()
+		go func() {
+			defer releaseLock.Unlock()
+			releaseMountPoints(connection.MountPoint)
+		}()
+		return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: id})
 	}
 	baseHostPath := "/mnt/" + connection.Host
 	for _, v := range mountPointList {
@@ -210,9 +230,7 @@ func DeleteSambaConnections(ctx echo.Context) error {
 			}
 		}
 	}
-	if err := service.ReleaseMountPoints(connection.MountPoint, service.MyService.Connections().UnmountSmaba); err != nil {
-		logger.Error("failed to release network mount points", zap.Error(err), zap.String("path", connection.MountPoint))
-	}
+	releaseMountPoints(connection.MountPoint)
 	service.MyService.Connections().DeleteConnection(id)
 	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: id})
 }
